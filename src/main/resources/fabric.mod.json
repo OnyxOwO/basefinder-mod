@@ -1,0 +1,18 @@
+"schemaVersion": 1,
+  "id": "basefinder",
+  "version": "${version}",
+  "name": "BaseFinder",
+  "description": "Client mod tim base trong SMP 1.21.11",
+  "authors": ["nhatanh"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.basefinder.BaseFinderClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.9",
+    "fabric-api": "*",
+    "minecraft": "1.21.11",
+    "java": ">=21"
+  }
+}
