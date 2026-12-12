@@ -3,15 +3,13 @@ package com.basefinder;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 import java.util.*;
 
 public class BaseFinderClient implements ClientModInitializer {
@@ -24,34 +22,34 @@ public class BaseFinderClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.world == null || client.player == null || !scanning) return;
+            if (client.level == null || client.player == null || !scanning) return;
             if (++scanTick < 20) return;
             scanTick = 0;
             scanAround(client);
         });
-        HudRenderCallback.EVENT.register((DrawContext ctx, float tickDelta) -> {
-            MinecraftClient mc = MinecraftClient.getInstance();
+        HudRenderCallback.EVENT.register((GuiGraphics ctx, float tickDelta) -> {
+            Minecraft mc = Minecraft.getInstance();
             if (mc.player == null || !scanning) return;
             int y = 10;
-            ctx.drawText(mc.textRenderer, "BaseFinder: " + suspiciousChunks.size() + " chunk", 5, y, 0x00FF00, false);
+            ctx.drawString(mc.font, "BaseFinder: " + suspiciousChunks.size() + " chunk", 5, y, 0x00FF00);
             y += 12;
             for (ChunkPos pos : suspiciousChunks) {
-                int dist = (int) Math.sqrt(Math.pow((pos.getStartX()) - mc.player.getX(), 2) + Math.pow((pos.getStartZ()) - mc.player.getZ(), 2));
-                ctx.drawText(mc.textRenderer, "[" + pos.x + "," + pos.z + "] d=" + dist + " s=" + scoreMap.get(pos), 5, y, 0xFFFF00, false);
+                int dist = (int) Math.sqrt(Math.pow((pos.getMinBlockX()) - mc.player.getX(), 2) + Math.pow((pos.getMinBlockZ()) - mc.player.getZ(), 2));
+                ctx.drawString(mc.font, "[" + pos.x + "," + pos.z + "] d=" + dist + " s=" + scoreMap.get(pos), 5, y, 0xFFFF00);
                 y += 10;
                 if (y > 200) break;
             }
         });
     }
 
-    private void scanAround(MinecraftClient mc) {
-        ChunkPos center = mc.player.getChunkPos();
+    private void scanAround(Minecraft mc) {
+        ChunkPos center = mc.player.chunkPosition();
         scoreMap.clear();
         suspiciousChunks.clear();
         for (int dx = -scanRadius; dx <= scanRadius; dx++) {
             for (int dz = -scanRadius; dz <= scanRadius; dz++) {
                 ChunkPos pos = new ChunkPos(center.x + dx, center.z + dz);
-                Chunk chunk = mc.world.getChunk(pos.x, pos.z);
+                LevelChunk chunk = mc.level.getChunkSource().getChunk(pos.x, pos.z, false);
                 if (chunk == null) continue;
                 int score = scoreChunk(chunk);
                 if (score >= 5) {
@@ -62,11 +60,11 @@ public class BaseFinderClient implements ClientModInitializer {
         }
     }
 
-    private int scoreChunk(Chunk chunk) {
+    private int scoreChunk(LevelChunk chunk) {
         int score = 0;
-        ChunkSection[] sections = chunk.getSectionArray();
-        for (ChunkSection section : sections) {
-            if (section == null || section.isEmpty()) continue;
+        LevelChunkSection[] sections = chunk.getSections();
+        for (LevelChunkSection section : sections) {
+            if (section == null || section.hasOnlyAir()) continue;
             for (int x = 0; x < 16; x++)
                 for (int y = 0; y < 16; y++)
                     for (int z = 0; z < 16; z++)
@@ -76,12 +74,12 @@ public class BaseFinderClient implements ClientModInitializer {
     }
 
     private int blockScore(BlockState state) {
-        if (state.isOf(Blocks.CHEST) || state.isOf(Blocks.BARREL) || state.isOf(Blocks.SHULKER_BOX)) return 8;
-        if (state.isOf(Blocks.FURNACE) || state.isOf(Blocks.BLAST_FURNACE) || state.isOf(Blocks.SMOKER)) return 6;
-        if (state.isOf(Blocks.CRAFTING_TABLE) || state.isOf(Blocks.ANVIL) || state.isOf(Blocks.ENCHANTING_TABLE)) return 6;
-        if (state.isOf(Blocks.TORCH) || state.isOf(Blocks.LANTERN) || state.isOf(Blocks.GLOWSTONE) || state.isOf(Blocks.SEA_LANTERN)) return 3;
-        if (state.isOf(Blocks.OAK_PLANKS) || state.isOf(Blocks.STONE_BRICKS) || state.isOf(Blocks.COBBLESTONE) || state.isOf(Blocks.GLASS)) return 1;
-        if (state.isOf(Blocks.DIRT) || state.isOf(Blocks.GRASS_BLOCK) || state.isOf(Blocks.SAND)) return -1;
+        if (state.is(Blocks.CHEST) || state.is(Blocks.BARREL) || state.is(Blocks.SHULKER_BOX)) return 8;
+        if (state.is(Blocks.FURNACE) || state.is(Blocks.BLAST_FURNACE) || state.is(Blocks.SMOKER)) return 6;
+        if (state.is(Blocks.CRAFTING_TABLE) || state.is(Blocks.ANVIL) || state.is(Blocks.ENCHANTING_TABLE)) return 6;
+        if (state.is(Blocks.TORCH) || state.is(Blocks.LANTERN) || state.is(Blocks.GLOWSTONE) || state.is(Blocks.SEA_LANTERN)) return 3;
+        if (state.is(Blocks.OAK_PLANKS) || state.is(Blocks.STONE_BRICKS) || state.is(Blocks.COBBLESTONE) || state.is(Blocks.GLASS)) return 1;
+        if (state.is(Blocks.DIRT) || state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.SAND)) return -1;
         return 0;
     }
 }
